@@ -1,77 +1,162 @@
-# Docker + Node + AWS Learning App
+<div align="center">
 
-A small Express API used to learn how to containerize a Node.js application
-and deploy it to AWS ECS Fargate through Amazon ECR.
+# Docker · Node · AWS Learning App
 
-## What it does
+A full-stack sample application for learning **Docker** and deploying to
+**AWS ECS Fargate** with **AWS CDK**.
 
-| Method | Path      | Description                     |
-| ------ | --------- | ------------------------------- |
-| GET    | `/`       | App info and available routes   |
-| GET    | `/health` | Health check used by Docker/ECS |
-| GET    | `/items`  | List in-memory items            |
-| POST   | `/items`  | Add an item (`{"name":"..."}`)  |
+[![Node](https://img.shields.io/badge/Node.js-24-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![Angular](https://img.shields.io/badge/Angular-21-DD0031?logo=angular&logoColor=white)](https://angular.dev)
+[![Express](https://img.shields.io/badge/Express-4.21-000000?logo=express&logoColor=white)](https://expressjs.com)
+[![AWS ECS Fargate](https://img.shields.io/badge/AWS-ECS%20Fargate-FF9900?logo=amazonaws&logoColor=white)](https://aws.amazon.com/ecs/)
+[![AWS CDK](https://img.shields.io/badge/AWS%20CDK-TypeScript-7B1FA2)](https://aws.amazon.com/cdk/)
 
-## Run locally
+</div>
+
+---
+
+A small, self-contained **"items" app** — an Angular UI, an Express API, and a
+DynamoDB table — designed to teach two things in one project:
+
+1. How to build a **multi-stage Docker image** and run it locally with Compose.
+2. How to define and deploy the **entire AWS infrastructure as code** with CDK.
+
+The same code runs three ways: locally, in Docker, and in the cloud.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    B[Browser] -->|HTTP :3000| T[Express API]
+    T --> S[Angular UI]
+    T --> D[(Amazon DynamoDB)]
+    T -.-> L[CloudWatch Logs]
+    ECR[(Amazon ECR)] --> T
+
+    subgraph AWS["AWS — eu-central-1"]
+        T
+        D
+        L
+        ECR
+    end
+```
+
+| Layer    | Technology                          | Role                              |
+| -------- | ----------------------------------- | --------------------------------- |
+| Frontend | Angular 21 (standalone components)  | List + add items UI               |
+| Backend  | Express 4 (Node 24)                 | REST API + static UI serving      |
+| Database | Amazon DynamoDB (on-demand)         | Persistent item storage           |
+| Runtime  | Docker + Amazon ECS Fargate         | Container image + serverless host |
+| IaC      | AWS CDK (TypeScript)                | Declares all cloud resources      |
+
+## Quick start
+
+Run the API in one terminal:
 
 ```bash
 npm install
 npm start
 ```
 
-Then open <http://localhost:3000/health>.
+Run the Angular frontend in a second terminal:
 
-## Docker basics
+```bash
+cd frontend
+npm install
+npm start
+```
 
-Build the image:
+Open <http://localhost:4200>. The Angular dev server proxies `/items` and
+`/health` to the API at `localhost:3000`.
+
+- `/health` works with **no AWS credentials**.
+- `/items` needs DynamoDB — either real AWS (via `cdk deploy`) or the local
+  emulator that Docker Compose starts for you (see below).
+
+## Run in Docker
+
+The `Dockerfile` is a **multi-stage build**: it compiles Angular, installs
+backend dependencies, and copies only the runtime artifacts into a slim
+`node:24-alpine` image. A single container then serves both the UI and the API
+on port `3000`.
 
 ```bash
 docker build -t docker-node-learning-app .
-```
-
-Run a container:
-
-```bash
 docker run -p 3000:3000 --rm docker-node-learning-app
 ```
 
-Run with Compose:
+Or with Compose:
 
 ```bash
 docker compose up --build
 ```
 
+Open <http://localhost:3000>. Compose also starts a local DynamoDB emulator, so
+`/items` works without AWS.
+
+## API
+
+| Method | Path      | Description                                  |
+| ------ | --------- | -------------------------------------------- |
+| GET    | `/`       | Angular UI                                   |
+| GET    | `/health` | Health check used by Docker and ECS          |
+| GET    | `/items`  | List items from DynamoDB                     |
+| POST   | `/items`  | Add an item (`{"name":"..."}`) to DynamoDB   |
+
+Each item has a generated UUID `id` and a `name`. Interactive Swagger UI is
+served at `/api-docs`, with the raw spec at `/openapi.json`. See
+[docs/api.md](docs/api.md) for the full reference.
+
 ## Project structure
 
 ```text
 .
-├── Dockerfile                         # multi-stage image definition
+├── Dockerfile                         # multi-stage image (Angular + Express)
 ├── docker-compose.yml                 # local container run config
 ├── .dockerignore                      # files excluded from the build context
-├── server.js                          # Express API
-├── aws/
-│   ├── ecs-fargate-task-definition.json
-│   ├── ecs-trust-policy.json
-│   └── deploy.sh                      # build, push to ECR, register task
+├── server.js                          # Express API + static Angular serving
+├── openapi.json                       # OpenAPI 3.0 spec (served at /api-docs)
+├── frontend/                          # Angular app
+│   ├── src/app/app.ts                 # items UI (list + add form)
+│   ├── proxy.conf.json                # dev-server proxy to :3000
+│   └── package.json
+├── infra/                             # AWS CDK TypeScript app (IaC)
+│   ├── bin/infra.ts                   # CDK entry point
+│   ├── lib/ecs-app-stack.ts           # VPC, ECS, ECR, IAM, DynamoDB
+│   └── cdk.json
+├── .github/workflows/
+│   ├── deploy.yml                     # cdk deploy on push to main
+│   └── cleanup.yml                    # cdk destroy (manual trigger)
 └── docs/
-    └── aws-deployment.md              # full ECR + ECS Fargate guide
+    ├── architecture.md                # deep-dive architecture + data flow
+    ├── api.md                         # API reference
+    └── aws-deployment.md              # full CDK + ECS Fargate + DynamoDB guide
 ```
-
-## Key Docker concepts covered
-
-- **Image vs container**: an image is the immutable blueprint; a container is a
-  running instance of that image.
-- **Dockerfile layers**: each `RUN`, `COPY`, and `ADD` creates a layer. Layers
-  are cached, so unchanged steps are reused on rebuild.
-- **Multi-stage build**: the first stage installs dependencies, and the second
-  copies only the runtime artifacts, producing a smaller final image.
-- **`.dockerignore`**: keeps the build context small and prevents local
-  `node_modules`, `.git`, and docs from entering the image.
-- **Healthcheck**: Docker polls `/health` to report container health; ECS and
-  load balancers use the same idea for target health.
 
 ## AWS deployment
 
-See [docs/aws-deployment.md](docs/aws-deployment.md) for the full ECR + ECS
-Fargate walkthrough, including IAM roles, networking, logs, load balancer, and
-cleanup.
+The infrastructure in `infra/` is declared with AWS CDK and includes a VPC
+(public subnets only), ECR, ECS Fargate, IAM roles, security groups, and a
+DynamoDB table — deliberately minimal to keep costs low (no load balancer, no
+NAT gateway).
+
+```bash
+cd infra
+npm install
+npx cdk deploy
+```
+
+Push to `main` and GitHub Actions deploys automatically; the **Cleanup AWS
+resources** workflow tears it down. See
+[docs/aws-deployment.md](docs/aws-deployment.md) for the full walkthrough and
+[docs/architecture.md](docs/architecture.md) for the resource-by-resource
+breakdown.
+
+## Documentation
+
+| Doc                          | Covers                                                        |
+| ---------------------------- | ------------------------------------------------------------- |
+| [running-the-app.md](docs/running-the-app.md) | How to start each part: backend, frontend, Docker, Compose, CDK |
+| [architecture.md](docs/architecture.md) | System design, data flow, container build, AWS resources, cost model |
+| [api.md](docs/api.md)                | Endpoints, request/response examples, error handling          |
+| [aws-deployment.md](docs/aws-deployment.md) | Bootstrap, deploy, test, logs, and cleanup               |

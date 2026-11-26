@@ -5,10 +5,6 @@ on:
 
 env:
   AWS_REGION: eu-central-1
-  ECR_REPOSITORY: docker-node-learning-app
-  ECS_CLUSTER: docker-node-learning-cluster
-  ECS_SERVICE: docker-node-learning-service
-  TASK_FAMILY: docker-node-learning-app
 
 jobs:
   cleanup:
@@ -24,11 +20,12 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Clean up ECS and ECR resources
-        run: bash aws/cleanup.sh
+      - name: Install CDK dependencies
+        run: npm ci
+        working-directory: infra
+
+      - name: Destroy with CDK
+        run: npx cdk destroy --force
+        working-directory: infra
         env:
-          AWS_REGION: ${{ env.AWS_REGION }}
-          ECR_REPOSITORY: ${{ env.ECR_REPOSITORY }}
-          ECS_CLUSTER: ${{ env.ECS_CLUSTER }}
-          ECS_SERVICE: ${{ env.ECS_SERVICE }}
-          TASK_FAMILY: ${{ env.TASK_FAMILY }}
+          CDK_DEFAULT_REGION: ${{ env.AWS_REGION }}

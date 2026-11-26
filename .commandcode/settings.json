@@ -1,7 +1,8 @@
 {
   "permissions": {
     "allow": [
-      "Shell(bash -n aws/deploy.sh)"
+      "Shell(bash -n aws/deploy.sh)",
+      "Shell(node --check server.js)"
     ],
     "deny": [],
     "defaultMode": "default"

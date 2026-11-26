@@ -6,5 +6,8 @@ npm-debug.log
 README.md
 docs
 aws
+infra
+frontend/dist
+frontend/.angular
 Dockerfile
 docker-compose.yml

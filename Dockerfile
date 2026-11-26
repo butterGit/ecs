@@ -1,15 +1,25 @@
-# Build stage: install dependencies so the final image can stay small.
-FROM node:24-alpine AS build
+# Stage 1: build the Angular frontend.
+FROM node:24-alpine AS frontend-build
+WORKDIR /app/frontend
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend/ .
+RUN npm run build -- --configuration=production
+
+# Stage 2: install backend dependencies.
+FROM node:24-alpine AS backend-build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 
-# Runtime stage: copy only what is needed to run the app.
+# Stage 3: runtime. Copy only what is needed to serve the app.
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=build /app/node_modules ./node_modules
-COPY . .
+COPY --from=backend-build /app/node_modules ./node_modules
+COPY --from=frontend-build /app/frontend/dist/frontend/browser ./public
+COPY server.js ./
+COPY openapi.json ./
 USER node
 EXPOSE 3000
 

@@ -2,3 +2,5 @@
 - Prefers explicit control flow over terse shell idioms (e.g. replacing `|| true` with an explicit `if` guard). Confidence: 0.7
 - Prefers the simplest correct solution and pushes back on redundant/over-engineered code (e.g. a single idempotent `create-cluster` call over a describe-then-create guard). Confidence: 0.6
 - Works in Git Bash on Windows (MINGW64/MSYS2); expects bash-compatible commands, and `/`-prefixed arguments may need `MSYS_NO_PATHCONV=1` to avoid MSYS path rewriting. Confidence: 0.8
+- Prefers minimizing cloud/AWS infrastructure costs (e.g. Fargate Spot, no NAT/ALB, capped log retention, DynamoDB on-demand over RDS) even for learning projects. Confidence: 0.85
+- Values production-standard API tooling (OpenAPI/Swagger) even in a small/learning project, and favors the interactive runtime Swagger UI over a static spec. Confidence: 0.6

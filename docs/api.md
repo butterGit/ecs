@@ -1,0 +1,100 @@
+# API Reference
+
+The Express server exposes a small JSON API. In the deployed Docker/ECS setup,
+the same origin serves both the Angular UI and the API. Interactive docs are
+available at `/api-docs` (Swagger UI), with the raw OpenAPI 3.0 spec served at
+`/openapi.json`.
+
+| Base URL | Notes |
+| -------- | ----- |
+| `http://localhost:3000` | Local API (`npm start`) or Docker container |
+| `http://localhost:4200` | Angular dev server (proxies `/items`, `/health`) |
+| `http://<public-ip>:3000` | Deployed ECS Fargate task |
+
+## Data model
+
+An **item** is a plain object with two fields:
+
+```json
+{
+  "id": "6f0d5a9e-3f1b-4c2d-9a7e-1b2c3d4e5f6a",
+  "name": "Learn CDK"
+}
+```
+
+- `id` — string, generated server-side with `crypto.randomUUID()`.
+- `name` — string, trimmed and required.
+
+## Endpoints
+
+### `GET /health`
+
+Liveness/health check. Does **not** touch AWS, so it works everywhere.
+
+**Response** — `200 OK`
+
+```json
+{
+  "status": "ok",
+  "uptime": 12.34
+}
+```
+
+### `GET /items`
+
+Lists every item in the DynamoDB table (a full `Scan`).
+
+**Response** — `200 OK`
+
+```json
+[
+  { "id": "6f0d5a9e-3f1b-4c2d-9a7e-1b2c3d4e5f6a", "name": "Learn CDK" },
+  { "id": "7a1e6b0f-4c2e-5d3b-a8f6-2c3d4e5f6a7b", "name": "Run Docker" }
+]
+```
+
+Returns an empty array when there are no items.
+
+### `POST /items`
+
+Creates a new item.
+
+**Request body** — `application/json`
+
+```json
+{ "name": "Learn CDK" }
+```
+
+**Response** — `201 Created`
+
+```json
+{ "id": "6f0d5a9e-3f1b-4c2d-9a7e-1b2c3d4e5f6a", "name": "Learn CDK" }
+```
+
+## Error responses
+
+| Scenario | Status | Body |
+| -------- | ------ | ---- |
+| Missing or blank `name` | `400 Bad Request` | `{"error":"name is required"}` |
+| DynamoDB read failure | `500 Internal Server Error` | `{"error":"failed to list items"}` |
+| DynamoDB write failure | `500 Internal Server Error` | `{"error":"failed to create item"}` |
+
+## Examples
+
+```bash
+# Health check
+curl http://localhost:3000/health
+
+# List items
+curl http://localhost:3000/items
+
+# Add an item
+curl -X POST http://localhost:3000/items \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Learn CDK"}'
+
+# Add an item (invalid — missing name)
+curl -X POST http://localhost:3000/items \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```

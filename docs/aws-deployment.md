@@ -1,87 +1,116 @@
-# Deploying to AWS ECR + ECS Fargate
+# Deploying with AWS CDK (ECR + ECS Fargate + DynamoDB)
 
-This guide takes the Docker image built from this project and runs it on
-AWS Fargate. Fargate removes the need to manage EC2 instances: AWS runs the
-container and bills only for the CPU and memory the task requests.
+This guide covers the full deployment using **AWS CDK (TypeScript)**. The
+infrastructure is defined in code, versioned in the repo, and deployed with
+`cdk deploy`.
 
 ## Architecture
 
 ```text
-Docker image --> Amazon ECR --> ECS Fargate task --> CloudWatch Logs
-                                                        |
-                                              Application Load Balancer (optional)
+Docker image (Angular UI + Express API)
+        |
+        v
+Amazon ECR --> ECS Fargate task --> CloudWatch Logs
+                 |
+           public IP (direct access)
+                 |
+           Amazon DynamoDB (items)
 ```
 
-- **Amazon ECR** stores the container image.
-- **ECS cluster** is a logical grouping for the tasks.
+- **Amazon ECR** stores the container image (managed by CDK via a Docker image asset).
+- **VPC** provides networking with public subnets.
+- **Security group** allows inbound TCP 3000 from the internet.
+- **ECS cluster** is a logical grouping for the task.
 - **Task definition** describes how to run the container (CPU, memory, port).
-- **Fargate service** keeps the desired number of tasks running.
-- **Application Load Balancer** routes external traffic to the task (optional).
+- **Fargate service** keeps one task running with a public IP.
+- **Amazon DynamoDB** stores the items (on-demand, serverless).
+- **Express** serves the built Angular UI at `/` and the API at `/health` and `/items`.
+
+This is the cost-minimal setup: no Application Load Balancer, no NAT gateway,
+and an on-demand DynamoDB table. You hit the task's public IP directly.
+
+## API
+
+| Method | Path      | Description                          |
+| ------ | --------- | ------------------------------------ |
+| GET    | `/`       | Angular UI                           |
+| GET    | `/health` | Health check used by Docker/ECS      |
+| GET    | `/items`  | List items from DynamoDB             |
+| POST   | `/items`  | Add an item (`{"name":"..."}`) to DynamoDB |
+
+Items have a generated UUID `id` and a `name`.
 
 ## Prerequisites
 
 - Docker installed and running
+- Node.js 24
 - AWS CLI installed and configured (`aws configure`)
-- IAM permissions for: ECR, ECS, IAM, EC2 (for networking), CloudWatch Logs
+- AWS CDK CLI (installed as a dev dependency in `infra/`)
 
-## 1. Create the IAM execution role
+## What CDK defines
 
-Fargate needs a role to pull the image from ECR and write logs to CloudWatch.
+The stack in `infra/lib/ecs-app-stack.ts` creates:
 
-```bash
-aws iam create-role \
-  --role-name ecsTaskExecutionRole \
-  --assume-role-policy-document file://aws/ecs-trust-policy.json
+| Resource | Details |
+| -------- | ------- |
+| VPC | 2 AZs, public subnets only |
+| ECS cluster | `docker-node-learning-cluster` |
+| ECR repository | managed by CDK's Docker image asset |
+| DynamoDB table | `docker-node-learning-items`, on-demand capacity |
+| Task execution role | pulls the image and writes CloudWatch logs |
+| Task role | grants the app read/write access to DynamoDB |
+| Task definition | `docker-node-learning-app`, 0.25 vCPU / 512 MB |
+| Fargate service | 1 desired task, public IP, port 3000 |
+| Security group | allows inbound TCP 3000 from anywhere |
 
-aws iam attach-role-policy \
-  --role-name ecsTaskExecutionRole \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
-```
+## One-time setup
 
-## 2. Build, push, and register
-
-The included script automates image build, ECR push, cluster creation, and
-task definition registration. Run it from the project root.
-
-```bash
-export AWS_REGION=eu-central-1
-export ECR_REPOSITORY=docker-node-learning-app
-bash aws/deploy.sh
-```
-
-You can also run the AWS CLI commands from the script manually if you are on
-PowerShell or prefer step-by-step control.
-
-## 3. Create a Fargate service
-
-The service needs subnet and security group IDs from your VPC.
+From the project root:
 
 ```bash
-aws ecs create-service \
-  --cluster docker-node-learning-cluster \
-  --service-name docker-node-learning-service \
-  --task-definition docker-node-learning-app \
-  --launch-type FARGATE \
-  --desired-count 1 \
-  --network-configuration "awsvpcConfiguration={subnets=[subnet-11111111,subnet-22222222],securityGroups=[sg-33333333],assignPublicIp=ENABLED}" \
-  --region eu-central-1
+cd infra
+npm install
+npx cdk bootstrap aws://$(aws sts get-caller-identity --query Account --output text)/eu-central-1
 ```
 
-- `subnets`: at least one public subnet if you enable a public IP, otherwise
-  private subnets with a NAT gateway.
-- `securityGroups`: allow TCP port 3000 from your ALB or test source.
-- `assignPublicIp=ENABLED`: only for direct testing; disable it when using an ALB.
+`cdk bootstrap` only needs to run once per account/region. It creates the
+S3/ECR/IAM resources CDK uses to deploy stacks.
 
-## 4. Test the running task
+> Note: `cdk deploy` needs broader permissions than the earlier ECR/ECS-only
+> policies — CloudFormation, S3, ECR, DynamoDB, and SSM. For a learning
+> account, attaching `AdministratorAccess` to the deploy user is the simplest
+> option.
 
-With `assignPublicIp=ENABLED`, find the task's public IP:
+## Deploy locally
+
+```bash
+cd infra
+npx cdk deploy
+```
+
+`cdk deploy` builds the Docker image (which builds the Angular frontend and
+installs the Express dependencies), pushes it to ECR, and creates/updates all
+the AWS resources in one command.
+
+## Deploy with GitHub Actions
+
+Push to `main`. The workflow `.github/workflows/deploy.yml`:
+
+1. Checks out the repo
+2. Authenticates to AWS using `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` secrets
+3. Runs `npm ci` in `infra/`
+4. Runs `cdk deploy --require-approval never`
+
+## Test the running task
+
+Get the task's public IP:
 
 ```bash
 aws ecs list-tasks --cluster docker-node-learning-cluster --region eu-central-1
 aws ecs describe-tasks --cluster docker-node-learning-cluster --tasks <task-id> --region eu-central-1
 ```
 
-Then:
+Open the UI in your browser at `http://<public-ip>:3000`, or test the API:
 
 ```bash
 curl http://<public-ip>:3000/health
@@ -93,28 +122,16 @@ Expected response:
 {"status":"ok","uptime":1.23}
 ```
 
-## 5. Optional: add an Application Load Balancer
-
-For a production-like setup, create an ALB with a target group (target type
-`ip`, port 3000, health check path `/health`), then pass the target group and
-container name to `create-service`:
+Add and list items:
 
 ```bash
-aws ecs create-service \
-  --cluster docker-node-learning-cluster \
-  --service-name docker-node-learning-service \
-  --task-definition docker-node-learning-app \
-  --launch-type FARGATE \
-  --desired-count 1 \
-  --network-configuration "awsvpcConfiguration={subnets=[subnet-11111111],securityGroups=[sg-33333333],assignPublicIp=DISABLED}" \
-  --load-balancers "targetGroupArn=<target-group-arn>,containerName=app,containerPort=3000" \
-  --region eu-central-1
+curl -X POST http://<public-ip>:3000/items -H "Content-Type: application/json" -d "{\"name\":\"Learn CDK\"}"
+curl http://<public-ip>:3000/items
 ```
 
-## 6. View logs
+## View logs
 
-The task definition writes to CloudWatch Logs under
-`/ecs/docker-node-learning-app`.
+The task writes to CloudWatch Logs under `/ecs/docker-node-learning-app`.
 
 ```bash
 aws logs tail /ecs/docker-node-learning-app --region eu-central-1 --follow
@@ -122,8 +139,21 @@ aws logs tail /ecs/docker-node-learning-app --region eu-central-1 --follow
 
 ## Cleanup
 
+Remove everything CDK created (including the DynamoDB table and its data):
+
 ```bash
-aws ecs delete-service --cluster docker-node-learning-cluster --service docker-node-learning-service --force
-aws ecs delete-cluster --cluster docker-node-learning-cluster
-aws ecr delete-repository --repository-name docker-node-learning-app --force
+cd infra
+npx cdk destroy --force
 ```
+
+Or use the manual GitHub Actions workflow **Cleanup AWS resources**, which runs
+`cdk destroy` for you.
+
+## Cost notes
+
+- The VPC, cluster, task definition, IAM roles, and security groups are free.
+- You pay only for the running Fargate task (vCPU/memory) and negligible
+  ECR/CloudWatch usage.
+- DynamoDB on-demand costs ~$0 for light use (free tier: 25 GB storage plus
+  generous read/write capacity).
+- No ALB and no NAT gateway means no fixed monthly networking costs.

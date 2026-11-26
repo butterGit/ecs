@@ -3,16 +3,34 @@ name: Deploy to ECS Fargate
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 
 env:
   AWS_REGION: eu-central-1
-  ECR_REPOSITORY: docker-node-learning-app
-  ECS_CLUSTER: docker-node-learning-cluster
-  ECS_SERVICE: docker-node-learning-service
-  TASK_FAMILY: docker-node-learning-app
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
   deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -25,12 +43,12 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Build, push, and deploy
-        run: bash aws/deploy.sh
+      - name: Install CDK dependencies
+        run: npm ci
+        working-directory: infra
+
+      - name: Deploy with CDK
+        run: npx cdk deploy --require-approval never
+        working-directory: infra
         env:
-          AWS_REGION: ${{ env.AWS_REGION }}
-          ECR_REPOSITORY: ${{ env.ECR_REPOSITORY }}
-          ECS_CLUSTER: ${{ env.ECS_CLUSTER }}
-          ECS_SERVICE: ${{ env.ECS_SERVICE }}
-          TASK_FAMILY: ${{ env.TASK_FAMILY }}
-          IMAGE_TAG: ${{ github.sha }}
+          CDK_DEFAULT_REGION: ${{ env.AWS_REGION }}
