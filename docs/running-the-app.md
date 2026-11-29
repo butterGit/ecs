@@ -36,8 +36,10 @@ npm start
 ```
 
 The API listens on `PORT` (default `3000`). `GET /health` works without AWS.
-`GET/POST /items` needs DynamoDB — either real AWS (with credentials) or a local
-emulator pointed to by `DYNAMODB_ENDPOINT` (see Docker Compose below).
+`GET/POST /items?source=dynamo` needs DynamoDB — either real AWS (with
+credentials) or a local emulator pointed to by `DYNAMODB_ENDPOINT` (see Docker
+Compose below). `GET/POST /items?source=sql` uses SQLite and needs no AWS at
+all — see [databases.md](databases.md).
 
 For auto-reload during development:
 
@@ -52,6 +54,7 @@ Environment variables:
 | `PORT` | `3000` | HTTP port |
 | `TABLE_NAME` | `docker-node-learning-items` | DynamoDB table name |
 | `DYNAMODB_ENDPOINT` | *(empty → real AWS)* | DynamoDB endpoint for a local emulator |
+| `SQLITE_PATH` | `./data/items.db` | SQLite database file (`:memory:` for in-memory) |
 
 ---
 
@@ -98,6 +101,8 @@ docker compose up --build
 
 Compose runs the app **plus a local DynamoDB emulator**, so `/items` works with
 no AWS account. It also runs a one-time init step to create the items table.
+The SQLite file is bind-mounted to `./data` on the host, so `?source=sql` data
+persists across `compose down`. See [databases.md](databases.md) for details.
 
 | Service | Port | Purpose |
 | ------- | ---- | ------- |
@@ -145,8 +150,8 @@ a public IP reachable at `http://<public-ip>:3000`.
 
 | Command | Runs |
 | ------- | ---- |
-| root `npm start` | `node server.js` |
-| root `npm run dev` | `node --watch server.js` |
+| root `npm start` | `node server.ts` |
+| root `npm run dev` | `node --watch server.ts` |
 | frontend `npm start` | `ng serve` (uses `proxy.conf.json`) |
-| Docker `CMD` | `node server.js` |
+| Docker `CMD` | `node server.ts` |
 | infra `npm run deploy` | `cdk deploy` |

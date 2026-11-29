@@ -3,16 +3,23 @@
   "version": "1.0.0",
   "description": "A sample Node.js API for learning Docker and deploying to AWS ECS Fargate",
   "type": "module",
-  "main": "server.js",
+  "main": "server.ts",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js",
-    "test": "node --test"
+    "start": "node server.ts",
+    "dev": "node --watch server.ts",
+    "test": "node --test",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1175.0",
     "@aws-sdk/lib-dynamodb": "^3.1175.0",
     "express": "^4.21.2",
     "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "@types/swagger-ui-express": "^4.1.8",
+    "typescript": "^7.0.2"
   }
 }

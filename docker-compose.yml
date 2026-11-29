@@ -46,4 +46,7 @@ services:
       DYNAMODB_ENDPOINT: http://dynamodb-local:8000
       AWS_ACCESS_KEY_ID: local
       AWS_SECRET_ACCESS_KEY: local
+      SQLITE_PATH: /app/data/items.db
+    volumes:
+      - ./data:/app/data
     restart: unless-stopped

@@ -32,21 +32,29 @@ IP and traffic reaches it directly.
 - In development, `proxy.conf.json` forwards `/items` and `/health` to
   `localhost:3000` so the UI and API run in separate processes.
 
-### 2. Express backend (`server.js`)
+### 2. Express backend (`server.ts`)
 
 - Serves the compiled Angular app from `public/` via `express.static`.
-- Exposes `GET /health` (no AWS dependency) and `GET/POST /items`
-  (DynamoDB-backed).
+- Exposes `GET /health` (no AWS dependency) and `GET/POST /items`. Each
+  `/items` request takes a `?source=dynamo|sql` parameter (default `dynamo`)
+  that selects the backend — DynamoDB or SQLite. See
+  [databases.md](databases.md).
 - Uses the AWS SDK v3 (`@aws-sdk/lib-dynamodb`) with a document client, so it
   works with plain JavaScript objects.
-- Reads configuration from environment variables: `PORT` (default `3000`) and
-  `TABLE_NAME` (default `docker-node-learning-items`).
+- Reads configuration from environment variables: `PORT` (default `3000`),
+  `TABLE_NAME` (default `docker-node-learning-items`), and
+  `SQLITE_PATH` (default `./data/items.db`).
 
 ### 3. DynamoDB (`docker-node-learning-items`)
 
 - Partition key `id` (string), one attribute `name`.
 - Billing mode `PAY_PER_REQUEST` (on-demand) — no provisioned capacity to
   manage and effectively free at light traffic.
+
+> A second backend, **SQLite** (`source=sql`), is an in-process relational
+> database for comparing SQL vs NoSQL. Same `{ id, name }` model, persisted to
+> a local file. It adds no AWS resources or cost. See
+> [databases.md](databases.md).
 
 ## Request lifecycle
 
@@ -96,7 +104,7 @@ The multi-stage `Dockerfile` keeps the final image small:
 
 1. **frontend-build** compiles the Angular app.
 2. **backend-build** installs only production dependencies.
-3. **runtime** copies `node_modules`, the built UI, and `server.js`, then runs
+3. **runtime** copies `node_modules`, the built UI, and `server.ts`, then runs
    as the non-root `node` user.
 
 The `HEALTHCHECK` polls `http://127.0.0.1:3000/health` every 30 seconds.

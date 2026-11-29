@@ -3,7 +3,7 @@
   "info": {
     "title": "Docker Node Learning App API",
     "version": "1.0.0",
-    "description": "Items API for the Docker + Node + AWS learning app. Items are stored in Amazon DynamoDB."
+    "description": "Items API for the Docker + Node + AWS learning app. Items can be stored in Amazon DynamoDB (default) or SQLite — switch with the `source` query parameter."
   },
   "servers": [
     {
@@ -14,7 +14,7 @@
   "tags": [
     {
       "name": "items",
-      "description": "Item operations backed by DynamoDB"
+      "description": "Item operations backed by DynamoDB or SQLite"
     },
     {
       "name": "health",
@@ -44,8 +44,11 @@
       "get": {
         "tags": ["items"],
         "summary": "List items",
-        "description": "Returns every item in the DynamoDB table.",
+        "description": "Returns every item from the selected data source — DynamoDB (default) or SQLite.",
         "operationId": "listItems",
+        "parameters": [
+          { "$ref": "#/components/parameters/Source" }
+        ],
         "responses": {
           "200": {
             "description": "A list of items (empty when none exist)",
@@ -71,8 +74,11 @@
       "post": {
         "tags": ["items"],
         "summary": "Create an item",
-        "description": "Creates an item with a server-generated UUID id.",
+        "description": "Creates an item with a server-generated UUID id in the selected data source — DynamoDB (default) or SQLite.",
         "operationId": "createItem",
+        "parameters": [
+          { "$ref": "#/components/parameters/Source" }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -111,6 +117,19 @@
     }
   },
   "components": {
+    "parameters": {
+      "Source": {
+        "name": "source",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": ["dynamo", "sql"],
+          "default": "dynamo"
+        },
+        "description": "Data source to use: `dynamo` (Amazon DynamoDB, default) or `sql` (SQLite)."
+      }
+    },
     "schemas": {
       "Item": {
         "type": "object",

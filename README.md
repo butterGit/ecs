@@ -15,11 +15,13 @@ A full-stack sample application for learning **Docker** and deploying to
 
 ---
 
-A small, self-contained **"items" app** — an Angular UI, an Express API, and a
-DynamoDB table — designed to teach two things in one project:
+A small, self-contained **"items" app** — an Angular UI, an Express API, and
+**two interchangeable databases** (Amazon DynamoDB and SQLite) — designed to
+teach three things in one project:
 
 1. How to build a **multi-stage Docker image** and run it locally with Compose.
 2. How to define and deploy the **entire AWS infrastructure as code** with CDK.
+3. How to **compare NoSQL and SQL** against the same API and data model.
 
 The same code runs three ways: locally, in Docker, and in the cloud.
 
@@ -96,16 +98,18 @@ Open <http://localhost:3000>. Compose also starts a local DynamoDB emulator, so
 
 ## API
 
-| Method | Path      | Description                                  |
-| ------ | --------- | -------------------------------------------- |
-| GET    | `/`       | Angular UI                                   |
-| GET    | `/health` | Health check used by Docker and ECS          |
-| GET    | `/items`  | List items from DynamoDB                     |
-| POST   | `/items`  | Add an item (`{"name":"..."}`) to DynamoDB   |
+| Method | Path      | Description                                          |
+| ------ | --------- | ---------------------------------------------------- |
+| GET    | `/`       | Angular UI (with a DynamoDB / SQLite source toggle) |
+| GET    | `/health` | Health check used by Docker and ECS                  |
+| GET    | `/items`  | List items (`?source=dynamo\|sql`, default `dynamo`) |
+| POST   | `/items`  | Add an item (`{"name":"..."}`, same `source` param) |
 
-Each item has a generated UUID `id` and a `name`. Interactive Swagger UI is
-served at `/api-docs`, with the raw spec at `/openapi.json`. See
-[docs/api.md](docs/api.md) for the full reference.
+Each item has a generated UUID `id` and a `name`. The `source` query parameter
+selects the backend: `dynamo` (Amazon DynamoDB, default) or `sql` (SQLite).
+Interactive Swagger UI is served at `/api-docs`, with the raw spec at
+`/openapi.json`. See [docs/api.md](docs/api.md) for the full reference and
+[docs/databases.md](docs/databases.md) for the backend comparison.
 
 ## Project structure
 
@@ -114,7 +118,7 @@ served at `/api-docs`, with the raw spec at `/openapi.json`. See
 ├── Dockerfile                         # multi-stage image (Angular + Express)
 ├── docker-compose.yml                 # local container run config
 ├── .dockerignore                      # files excluded from the build context
-├── server.js                          # Express API + static Angular serving
+├── server.ts                          # Express API + static Angular serving
 ├── openapi.json                       # OpenAPI 3.0 spec (served at /api-docs)
 ├── frontend/                          # Angular app
 │   ├── src/app/app.ts                 # items UI (list + add form)
@@ -158,5 +162,6 @@ breakdown.
 | ---------------------------- | ------------------------------------------------------------- |
 | [running-the-app.md](docs/running-the-app.md) | How to start each part: backend, frontend, Docker, Compose, CDK |
 | [architecture.md](docs/architecture.md) | System design, data flow, container build, AWS resources, cost model |
+| [databases.md](docs/databases.md) | DynamoDB vs SQLite backends, the `source` param, schema, persistence, cost |
 | [api.md](docs/api.md)                | Endpoints, request/response examples, error handling          |
 | [aws-deployment.md](docs/aws-deployment.md) | Bootstrap, deploy, test, logs, and cleanup               |
